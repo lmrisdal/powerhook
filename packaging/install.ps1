@@ -6,6 +6,21 @@
 #
 # Safe to re-run: it won't overwrite an existing config, and re-running updates
 # the binary and restarts the service.
+#
+# To install without questions (e.g. from a setup tool), give the answers as
+# parameters; anything not given is asked as usual:
+#
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/lmrisdal/powerhook/main/packaging/install.ps1))) `
+#       -Token yes -AllowedIps 192.168.1.5 -Firewall yes
+param(
+    # Addresses or CIDR ranges allowed to call the API, for a new config.
+    # '' for no IP restriction.
+    [string[]] $AllowedIps,
+    # Whether a new config requires a bearer token: ask, yes or no.
+    [ValidateSet('ask', 'yes', 'no')] [string] $Token = 'ask',
+    # Whether to add or update the Windows Firewall rule: ask, yes or no.
+    [ValidateSet('ask', 'yes', 'no')] [string] $Firewall = 'ask'
+)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue' # makes Invoke-WebRequest much faster
 
@@ -54,10 +69,21 @@ try {
     icacls $ConfDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
     if (Test-Path $Conf) {
         Write-Host "    $Conf already exists, leaving it untouched"
+        if ($Token -ne 'ask' -or $PSBoundParameters.ContainsKey('AllowedIps')) {
+            Write-Host "    (-Token and -AllowedIps only apply to a new config)"
+        }
     } else {
-        $answer = Read-Host 'Require a bearer token? [Y/n]'
-        $RequireToken = $answer -notmatch '^\s*n'
-        $Allow = Read-Host 'IP address(es) allowed to call the API (comma-separated, leave blank to skip IP restriction)'
+        if ($Token -eq 'ask') {
+            $answer = Read-Host 'Require a bearer token? [Y/n]'
+            $RequireToken = $answer -notmatch '^\s*n'
+        } else {
+            $RequireToken = $Token -eq 'yes'
+        }
+        if ($PSBoundParameters.ContainsKey('AllowedIps')) {
+            $Allow = $AllowedIps -join ','
+        } else {
+            $Allow = Read-Host 'IP address(es) allowed to call the API (comma-separated, leave blank to skip IP restriction)'
+        }
         $ips = @($Allow -split '[,\s]+' | Where-Object { $_ })
         $token = ''
         if ($RequireToken) {
@@ -122,9 +148,11 @@ try {
         exit 1
     }
 
-    # reload asks about the firewall itself, then starts the service.
+    # reload asks about the firewall itself (unless -Firewall answered it),
+    # then starts the service.
     Write-Host '==> Configuring firewall and starting service'
-    & $Bin --config $Conf reload
+    $reloadArgs = switch ($Firewall) { 'yes' { @('-y') } 'no' { @('-n') } default { @() } }
+    & $Bin --config $Conf reload @reloadArgs
     if ($LASTEXITCODE -ne 0) { throw 'Applying the config failed.' }
 
     # The LAN address other machines will use: the IPv4 address of the adapter

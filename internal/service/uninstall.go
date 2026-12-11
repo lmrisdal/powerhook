@@ -13,21 +13,42 @@ import (
 type component struct {
 	name   string
 	remove func() error
+	// config marks the config folder, which --keep-config leaves in place.
+	config bool
 }
 
-// cmdUninstall is the interactive uninstaller. It shows what's installed, lets
-// the user pick what to remove, and offers a final "everything" option.
-func Uninstall() error {
+// UninstallOptions choose an unattended uninstall.
+type UninstallOptions struct {
+	// Yes removes every installed component without asking.
+	Yes bool
+	// KeepConfig leaves the config (and its token) in place, so a later
+	// install picks it up again.
+	KeepConfig bool
+}
+
+// Uninstall removes powerhook. By default it is interactive: it shows what's
+// installed, lets the user pick what to remove, and offers a final
+// "everything" option. With opts.Yes it removes everything without asking.
+func Uninstall(opts UninstallOptions) error {
 	if err := RequireAdmin("uninstall"); err != nil {
 		return err
 	}
-	comps, err := installedComponents()
+	all, err := installedComponents()
 	if err != nil {
 		return err
+	}
+	var comps []component
+	for _, c := range all {
+		if !(opts.KeepConfig && c.config) {
+			comps = append(comps, c)
+		}
 	}
 	if len(comps) == 0 {
 		fmt.Println("Nothing to uninstall.")
 		return nil
+	}
+	if opts.Yes {
+		return removeComponents(comps, len(all))
 	}
 
 	fmt.Println("Installed Powerhook components:")
@@ -64,17 +85,22 @@ func Uninstall() error {
 		fmt.Println("Aborted.")
 		return nil
 	}
+	return removeComponents(toRemove, len(all))
+}
 
-	for _, c := range toRemove {
+// removeComponents removes comps in order; installed is how many components
+// there were in all, to tell a full uninstall from a partial one.
+func removeComponents(comps []component, installed int) error {
+	for _, c := range comps {
 		log.Printf("removing %s", c.name)
 		if err := c.remove(); err != nil {
 			return err
 		}
 	}
-	if len(toRemove) == len(comps) {
+	if len(comps) == installed {
 		fmt.Println("\nPowerhook has been fully uninstalled.")
 	} else {
-		fmt.Printf("\nRemoved %d component(s).\n", len(toRemove))
+		fmt.Printf("\nRemoved %d component(s).\n", len(comps))
 	}
 	return nil
 }

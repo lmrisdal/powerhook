@@ -38,6 +38,23 @@ The installer places:
 - firewall (if you say yes when asked): an inbound Windows Firewall rule `powerhook`, limited to the allowed IPs
 - log: `C:\ProgramData\powerhook\powerhook.log`
 
+To install without questions, for example from a setup script, give the
+answers as parameters. Any you leave out are asked as usual:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lmrisdal/powerhook/main/packaging/install.ps1))) `
+    -Token yes -AllowedIps 192.168.1.5 -Firewall yes
+```
+
+- `-Token yes|no`: whether a new config requires a bearer token. The token is
+  generated, written to the config and printed once.
+- `-AllowedIps`: addresses or CIDR ranges allowed to call the API, for a new
+  config; `''` for no IP restriction.
+- `-Firewall yes|no`: whether to add or update the Windows Firewall rule.
+
+`-Token` and `-AllowedIps` only apply when there is no config yet; an existing
+one is left as it is.
+
 ## Update
 
 ```sh
@@ -57,6 +74,14 @@ sudo powerhook uninstall
 Powerhook shows the installed components (service, firewall rules, binary,
 config), then lets you remove some of them or everything.
 
+To uninstall without questions, use `--yes`, which removes everything. Add
+`--keep-config` to leave the config, and so the token your clients use, for a
+later install:
+
+```sh
+sudo powerhook uninstall --yes --keep-config
+```
+
 ## Usage
 
 ```text
@@ -72,7 +97,12 @@ Commands:
                    -n/--no answers no. Needs sudo / Administrator.
   update [--force] Download and install the latest Powerhook release, then
                    restart the service. Needs sudo / Administrator.
-  uninstall        Interactively remove Powerhook (needs sudo / Administrator).
+  uninstall [-y] [--keep-config]
+                   Remove Powerhook (needs sudo / Administrator). Lists
+                   what's installed, then lets you pick what to remove, or
+                   "everything" (service + firewall + binary + config).
+                   -y/--yes removes everything without asking;
+                   --keep-config leaves the config and its token in place.
   version          Print version.
 ```
 

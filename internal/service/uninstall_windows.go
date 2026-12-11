@@ -62,6 +62,7 @@ func installedComponents() ([]component, error) {
 		comps = append(comps, component{
 			name:   "config: " + config.DefaultDir,
 			remove: func() error { return os.RemoveAll(config.DefaultDir) },
+			config: true,
 		})
 	}
 	return comps, nil

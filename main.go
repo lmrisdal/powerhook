@@ -36,9 +36,12 @@ Commands:
                    -n/--no answers no. Needs sudo / Administrator.
   update [--force] Download and install the latest powerhook release, then
                    restart the service. Needs sudo / Administrator.
-  uninstall        Interactively remove powerhook (needs sudo / Administrator).
-                   Lists what's installed, then lets you pick what to remove,
-                   or "everything" (service + firewall + binary + config).
+  uninstall [-y] [--keep-config]
+                   Remove powerhook (needs sudo / Administrator). Lists
+                   what's installed, then lets you pick what to remove, or
+                   "everything" (service + firewall + binary + config).
+                   -y/--yes removes everything without asking;
+                   --keep-config leaves the config and its token in place.
   version          Print version.
 `
 
@@ -90,7 +93,15 @@ func main() {
 		}
 		return
 	case "uninstall":
-		if err := service.Uninstall(); err != nil {
+		var opts service.UninstallOptions
+		unFs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
+		unFs.BoolVar(&opts.Yes, "yes", false, "remove everything without asking")
+		unFs.BoolVar(&opts.Yes, "y", false, "short for --yes")
+		unFs.BoolVar(&opts.KeepConfig, "keep-config", false, "leave the config and its token in place")
+		if err := unFs.Parse(rest); err != nil {
+			os.Exit(2)
+		}
+		if err := service.Uninstall(opts); err != nil {
 			log.Fatal(err)
 		}
 		return

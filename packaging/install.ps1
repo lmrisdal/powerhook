@@ -85,15 +85,15 @@ try {
             $Allow = Read-Host 'IP address(es) allowed to call the API (comma-separated, leave blank to skip IP restriction)'
         }
         $ips = @($Allow -split '[,\s]+' | Where-Object { $_ })
-        $token = ''
+        $newToken = ''
         if ($RequireToken) {
             $bytes = New-Object byte[] 32
             [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-            $token = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+            $newToken = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
         }
         $cfg = [ordered]@{
             listen           = ':9876'
-            token            = $token
+            token            = $newToken
             allowed_ips      = $ips
             action_delay_ms  = 1000
             dry_run          = $false
@@ -103,7 +103,7 @@ try {
         [IO.File]::WriteAllText($Conf, (ConvertTo-Json -InputObject $cfg))
         Write-Host ''
         if ($RequireToken) {
-            Write-Host "    token: $token"
+            Write-Host "    token: $newToken"
             Write-Host "    Clients send it as: Authorization: Bearer <token>"
         } else {
             Write-Host "    Token auth is off. To turn it on later, set `"token`" in $Conf"
